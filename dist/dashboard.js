@@ -128,10 +128,13 @@ const isJsonRequest = (req) => (req.headers.get("content-type") ?? "").toLowerCa
 * Create a mountable flows dashboard for an engine. Consumes only the public
 * Engine API (`listRuns`, `status`, `health`, `cancel`, `retry`) — no direct
 * table access — so it works against any deployment the engine works against.
+* If the host also passes `crons`, the dashboard lists them and can trigger
+* one on demand; those specs are host-supplied, not read from `engine`.
 */
 const createFlowsDashboard = (opts) => {
 	const { engine } = opts;
 	const cap = opts.jsonCap ?? 2e4;
+	const crons = opts.crons ?? [];
 	let htmlSource;
 	const loadHtml = () => {
 		htmlSource ??= readFileSync(locateShippedAsset(here, "dashboard.html", "index.html"), "utf8");
@@ -185,6 +188,22 @@ const createFlowsDashboard = (opts) => {
 			});
 		}
 	};
+	const getCrons = () => json(200, { crons: crons.map((c) => ({
+		name: c.name,
+		schedule: c.schedule,
+		timezone: c.timezone ?? "UTC",
+		overlap: c.overlap ?? "skip",
+		jitterMs: c.jitterMs ?? 0,
+		backfillPeriod: c.backfillPeriod ?? 0
+	})) });
+	const postCronRun = async (name) => {
+		const spec = crons.find((c) => c.name === name);
+		if (!spec) return json(404, { error: "cron not found" });
+		return json(200, {
+			ok: true,
+			result: capJson(await spec.run(), cap)
+		});
+	};
 	const handleApi = async (req, segments) => {
 		const method = req.method.toUpperCase();
 		if (segments.length === 1 && segments[0] === "health") {
@@ -205,6 +224,17 @@ const createFlowsDashboard = (opts) => {
 				if (method !== "POST") return json(405, { error: "method not allowed" });
 				if (!isJsonRequest(req)) return json(415, { error: "content-type must be application/json" });
 				return segments[2] === "cancel" ? postCancel(req, runId) : postRetry(runId);
+			}
+		}
+		if (segments[0] === "crons") {
+			if (segments.length === 1) {
+				if (method !== "GET") return json(405, { error: "method not allowed" });
+				return getCrons();
+			}
+			if (segments.length === 3 && segments[2] === "run") {
+				if (method !== "POST") return json(405, { error: "method not allowed" });
+				if (!isJsonRequest(req)) return json(415, { error: "content-type must be application/json" });
+				return postCronRun(segments[1]);
 			}
 		}
 		return json(404, { error: "not found" });

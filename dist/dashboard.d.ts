@@ -1,4 +1,4 @@
-import { d as FlowTables, s as DefaultFlowTables } from "./index-B6x2P-pR.js";
+import { d as FlowTables, o as CronSpec, s as DefaultFlowTables } from "./index-B6x2P-pR.js";
 import { t as Engine } from "./engine-DFYSaQ93.js";
 
 //#region src/dashboard/handler.d.ts
@@ -16,6 +16,16 @@ interface FlowsDashboardOpts<T extends FlowTables = DefaultFlowTables> {
    * preview and flagged `truncated`. Default 20 000.
    */
   jsonCap?: number;
+  /**
+   * Cron specs the host has registered with the engine — the same objects
+   * passed to `engine.defineCron(...)` — so the dashboard can list them and
+   * trigger one on demand. The engine has no public API to enumerate its own
+   * crons, so these are supplied directly rather than read back from
+   * `engine`. Triggering here calls `run()` directly: it bypasses the
+   * engine's own overlap lock, so a manual run can run alongside a scheduled
+   * one even when `overlap: "skip"` is set. Omit to hide the crons panel.
+   */
+  crons?: CronSpec[];
 }
 /**
  * A mounted dashboard. `fetch` is a WHATWG `Request => Response` handler:
@@ -42,6 +52,8 @@ interface CappedJson {
  * Create a mountable flows dashboard for an engine. Consumes only the public
  * Engine API (`listRuns`, `status`, `health`, `cancel`, `retry`) — no direct
  * table access — so it works against any deployment the engine works against.
+ * If the host also passes `crons`, the dashboard lists them and can trigger
+ * one on demand; those specs are host-supplied, not read from `engine`.
  */
 declare const createFlowsDashboard: <T extends FlowTables = DefaultFlowTables>(opts: FlowsDashboardOpts<T>) => FlowsDashboard;
 //#endregion
